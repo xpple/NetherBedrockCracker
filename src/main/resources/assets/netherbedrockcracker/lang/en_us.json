@@ -7,5 +7,6 @@
   "commands.nbc:crack.foundStructureSeeds": "Found %s structure seeds!",
   "commands.nbc:crack.entry": " - %s",
   "commands.nbc:crack.foundRandomWorldSeed": "Found randomly generated world seed: %s",
-  "commands.nbc:crack.foundWorldSeedByHash": "Found world seed from hashed seed: %s"
+  "commands.nbc:crack.foundWorldSeedByHash": "Found world seed from hashed seed: %s",
+  "commands.nbc:crack.unknownError": "An unknown error occurred, check the log!"
 }

@@ -10,6 +10,11 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.seedfinding.mccore.util.math.NextLongReverser;
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import com.viaversion.viaversion.protocols.v26_3to26_4.Protocol26_3To26_4;
+import com.viaversion.viaversion.protocols.v26_3to26_4.storage.ProtocolStorables26_4;
 import dev.xpple.netherbedrockcracker.NetherBedrockCrackerMod;
 import dev.xpple.netherbedrockcracker.command.CustomClientCommandSource;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
@@ -42,7 +47,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static com.mojang.brigadier.arguments.IntegerArgumentType.*;
-import static dev.xpple.clientarguments.arguments.CEnumArgument.*;
+import static dev.xpple.clientarguments.arguments.CStringRepresentableArgument.*;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.*;
 
 public class CrackCommand {
@@ -63,7 +68,7 @@ public class CrackCommand {
             .then(argument("threads", integer(1, MAX_THREADS))
                 .executes(ctx -> crack(CustomClientCommandSource.of(ctx.getSource()), getInteger(ctx, "threads")))
                 .then(argument("bedrockgeneration", enumArg(BedrockGeneration.class))
-                    .executes(ctx -> crack(CustomClientCommandSource.of(ctx.getSource()), getInteger(ctx, "threads"), getEnum(ctx, "bedrockgeneration"))))));
+                    .executes(ctx -> crack(CustomClientCommandSource.of(ctx.getSource()), getInteger(ctx, "threads"), getStringRepresentable(ctx, "bedrockgeneration"))))));
     }
 
     private static int crack(CustomClientCommandSource source) throws CommandSyntaxException {
@@ -95,7 +100,14 @@ public class CrackCommand {
         scanChunk(bedrockPositions, chunkSource.getChunk(centerChunkPos.x() - 1, centerChunkPos.z(), ChunkStatus.FULL, false));
         scanChunk(bedrockPositions, chunkSource.getChunk(centerChunkPos.x(), centerChunkPos.z() - 1, ChunkStatus.FULL, false));
 
-        currentTask = crackingExecutor.submit(() -> startCracking(source, bedrockPositions, threads, bedrockGen));
+        currentTask = crackingExecutor.submit(() -> {
+            try {
+                startCracking(source, bedrockPositions, threads, bedrockGen);
+            } catch (Exception e) {
+                sendError(Component.translatable("commands.nbc:crack.unknownError"));
+                NetherBedrockCrackerMod.LOGGER.error("An unknown error occurred", e);
+            }
+        });
         return Command.SINGLE_SUCCESS;
     }
 
@@ -126,8 +138,6 @@ public class CrackCommand {
     }
 
     private static void startCracking(CustomClientCommandSource source, List<BlockPos> bedrockPositions, int threads, BedrockGeneration bedrockGen) {
-        Minecraft minecraft = source.getClient();
-
         int size = bedrockPositions.size();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment blockArray = Block.allocateArray(size, arena);
@@ -154,28 +164,43 @@ public class CrackCommand {
                 for (long seed : seeds) {
                     sendFeedback(Component.translatable("commands.nbc:crack.entry", ComponentUtils.copyOnClickText(Long.toString(seed))));
                 }
-                for (long seed : seeds) {
-                    for (long randomSeed : NextLongReverser.getSeeds(seed)) {
-                        long ws = new Random(randomSeed ^ 0x5DEECE66DL).nextLong();
-                        sendFeedback(Component.translatable("commands.nbc:crack.foundRandomWorldSeed", ComponentUtils.copyOnClickText(Long.toString(ws))));
-                    }
-                }
-                if (minecraft.level == null) {
-                    return;
-                }
-                final long biomeZoomSeed = minecraft.level.getBiomeManager().biomeZoomSeed;
-                HashFunction sha256 = Hashing.sha256();
-                for (long seed : seeds) {
-                    for (long u = 0; u < 1L << 16; u++) {
-                        long ws = (u << 48) | seed;
-                        if (sha256.hashLong(ws).asLong() == biomeZoomSeed) {
-                            sendFeedback(Component.translatable("commands.nbc:crack.foundWorldSeedByHash", ComponentUtils.copyOnClickText(Long.toString(ws))));
-                        }
-                    }
-                }
+                checkRandomSeeds(seeds);
+                checkHashedSeed(seeds);
             } finally {
                 if (vecI64 != null) {
                     NetherBedrockCracker.free_vec(vecI64);
+                }
+            }
+        }
+    }
+
+    private static void checkRandomSeeds(long[] seeds) {
+        for (long seed : seeds) {
+            for (long randomSeed : NextLongReverser.getSeeds(seed)) {
+                long ws = new Random(randomSeed ^ 0x5DEECE66DL).nextLong();
+                sendFeedback(Component.translatable("commands.nbc:crack.foundRandomWorldSeed", ComponentUtils.copyOnClickText(Long.toString(ws))));
+            }
+        }
+    }
+
+    private static void checkHashedSeed(long[] seeds) {
+        if (!NetherBedrockCrackerMod.IS_VIAFABRICPLUS_LOADED) {
+            return;
+        }
+        if (ViaFabricPlus.api().targetVersion().newerThanOrEqualTo(ProtocolVersion.v26_4)) {
+            return;
+        }
+        UserConnection userConnection = ViaFabricPlus.api().userConnection();
+        if (userConnection == null) {
+            return;
+        }
+        final long biomeZoomSeed = userConnection.<ProtocolStorables26_4>storables(Protocol26_3To26_4.class).biomeZoomSeed();
+        HashFunction sha256 = Hashing.sha256();
+        for (long seed : seeds) {
+            for (long u = 0; u < 1L << 16; u++) {
+                long ws = (u << 48) | seed;
+                if (sha256.hashLong(ws).asLong() == biomeZoomSeed) {
+                    sendFeedback(Component.translatable("commands.nbc:crack.foundWorldSeedByHash", ComponentUtils.copyOnClickText(Long.toString(ws))));
                 }
             }
         }

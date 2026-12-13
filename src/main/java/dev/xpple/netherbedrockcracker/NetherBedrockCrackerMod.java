@@ -23,6 +23,8 @@ public class NetherBedrockCrackerMod implements ClientModInitializer {
     public static final String MOD_NAME = "NetherBedrockCracker";
     public static final Logger LOGGER = LogUtils.getLogger();
 
+    public static final boolean IS_VIAFABRICPLUS_LOADED = FabricLoader.getInstance().isModLoaded("viafabricplus");
+
     static {
         String libraryName = System.mapLibraryName("bedrockcracker");
         ModContainer modContainer = FabricLoader.getInstance().getModContainer(MOD_ID).orElseThrow();

@@ -16,6 +16,11 @@ loom {
     accessWidenerPath = file('src/main/resources/netherbedrockcracker.aw')
 }
 
+loom.runs.configureEach {
+    jvmArguments.add("-enableassertions")
+    systemProperties.put("fabric.loom.suppressNarratorError", "true")
+}
+
 repositories {
     mavenCentral()
     maven {
@@ -30,6 +35,10 @@ repositories {
         name = 'DJtheRedstoner'
         url = 'https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1'
     }
+    maven {
+        name = 'ViaVersion'
+        url = 'https://repo.viaversion.com'
+    }
 }
 
 dependencies {
@@ -41,6 +50,8 @@ dependencies {
     include implementation("dev.xpple:clientarguments:${project.clientarguments_version}")
 
     include implementation("com.seedfinding:mc_core:${project.mc_core_version}")
+
+    compileOnly "com.viaversion:viafabricplus-api:${project.viafabricplus_version}"
 
     runtimeOnly("me.djtheredstoner:DevAuth-fabric:${project.devauth_version}") {
         exclude group: 'net.fabricmc', module: 'fabric-loader'
